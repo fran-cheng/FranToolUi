@@ -1,5 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:frantool/uitls/apk_parser.dart';
+import 'package:flutter/material.dart';
 
 void main() {
   // 关键：Windows端插件初始化必须加这行
@@ -34,11 +36,32 @@ class _MyHomePageState extends State<MyHomePage> {
   Future<void> apkFilePicker() async {
     FilePickerResult? result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: ['apk', 'aab'],
+      allowedExtensions: ['apk'],
     );
     if (result != null) {
       String? path = result.files.single.path;
       print('文件路径：$path'); // 验证 Windows 下是否能获取 D:/xxx/xxx.txt 这类路径
+      if (path == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('未获取到文件路径！'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+      if (path.contains(' ')) {
+        // UI提示用户路径含空格
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('文件路径不允许包含空格，请选择路径中无空格的APK文件！'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return; // 终止后续逻辑
+      }
+      ApkParser apkParser = new ApkParser();
+      apkParser.apktoolDecode(path);
     }
   }
 

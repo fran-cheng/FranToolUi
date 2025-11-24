@@ -38,3 +38,15 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
+
+
+
+# 新增：复制runner/assets目录到编译后的exe同级目录
+set(ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+set(DEST_ASSETS_DIR "${CMAKE_CURRENT_BINARY_DIR}/assets")
+
+# 复制JAR和JRE
+file(COPY ${ASSETS_DIR}/ DESTINATION ${DEST_ASSETS_DIR})
+
+# 确保打包时包含assets目录（Release模式）
+install(DIRECTORY ${DEST_ASSETS_DIR}/ DESTINATION "assets")
