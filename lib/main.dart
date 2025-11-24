@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 void main() {
   // 关键：Windows端插件初始化必须加这行
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MyApp());
+  runApp(const FranToolUi());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class FranToolUi extends StatelessWidget {
+  const FranToolUi({super.key});
 
   // This widget is the root of your application.
   @override
@@ -31,8 +31,11 @@ class MyHomePage extends StatefulWidget {
 }
 
 class _MyHomePageState extends State<MyHomePage> {
-  Future<void> testFilePicker() async {
-    FilePickerResult? result = await FilePicker.platform.pickFiles();
+  Future<void> apkFilePicker() async {
+    FilePickerResult? result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['apk', 'aab'],
+    );
     if (result != null) {
       String? path = result.files.single.path;
       print('文件路径：$path'); // 验证 Windows 下是否能获取 D:/xxx/xxx.txt 这类路径
@@ -51,7 +54,6 @@ class _MyHomePageState extends State<MyHomePage> {
         alignment: Alignment.center,
         children: [
           Container(
-
             decoration: BoxDecoration(
               // 边框配置（颜色+宽度+样式）
               border: Border.all(
@@ -64,19 +66,23 @@ class _MyHomePageState extends State<MyHomePage> {
               // color: Colors.grey[100],
               borderRadius: BorderRadius.circular(16), // 圆角半径（单位dp，值越大越圆）
             ),
-            alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
             margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Column(
-
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 10,
-                  children: [Text("应用名"), Text("包名"), Text("版本")],
+                  children: [
+                    Text("应用名："),
+                    Text("包名："),
+                    Text("版本名："),
+                    Text("版本号："),
+                  ],
                 ),
-                ElevatedButton(onPressed: testFilePicker, child: Text("选择文件")),
+                ElevatedButton(onPressed: apkFilePicker, child: Text("选择文件")),
               ],
             ),
           ),
