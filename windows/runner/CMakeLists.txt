@@ -7,13 +7,13 @@ project(runner LANGUAGES CXX)
 #
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
-  "flutter_window.cpp"
-  "main.cpp"
-  "utils.cpp"
-  "win32_window.cpp"
-  "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
-  "Runner.rc"
-  "runner.exe.manifest"
+        "flutter_window.cpp"
+        "main.cpp"
+        "utils.cpp"
+        "win32_window.cpp"
+        "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
+        "Runner.rc"
+        "runner.exe.manifest"
 )
 
 # Apply the standard set of build settings. This can be removed for applications
@@ -40,13 +40,13 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 add_dependencies(${BINARY_NAME} flutter_assemble)
 
 
-
-# 新增：复制runner/assets目录到编译后的exe同级目录
-set(ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets")
-set(DEST_ASSETS_DIR "${CMAKE_CURRENT_BINARY_DIR}/assets")
-
-# 复制JAR和JRE
-file(COPY ${ASSETS_DIR}/ DESTINATION ${DEST_ASSETS_DIR})
-
-# 确保打包时包含assets目录（Release模式）
-install(DIRECTORY ${DEST_ASSETS_DIR}/ DESTINATION "assets")
+#
+## 新增：复制runner/assets目录到编译后的exe同级目录
+#set(ASSETS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+#set(DEST_ASSETS_DIR "${CMAKE_CURRENT_BINARY_DIR}/assets")
+#
+## 复制JAR和JRE
+#file(COPY ${ASSETS_DIR}/ DESTINATION ${DEST_ASSETS_DIR})
+#
+## 确保打包时包含assets目录（Release模式）
+#install(DIRECTORY ${DEST_ASSETS_DIR}/ DESTINATION "assets")
