@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/material.dart';
 import 'package:path/path.dart' as path;
 import 'package:yaml/yaml.dart';
 import 'package:xml/xml.dart';
@@ -13,7 +14,11 @@ class ApkParser {
     return inDebug;
   }
 
-  Future<String> apktoolDecode(String apkPath, {bool force = false}) async {
+  Future<String> apktoolDecode(
+    BuildContext context,
+    String apkPath, {
+    bool force = false,
+  }) async {
     String outputPath = "";
     try {
       String jarPath = getApktoolInJarPath();
@@ -28,7 +33,7 @@ class ApkParser {
         path.dirname(jarPath),
         path.basenameWithoutExtension(apkPath),
       );
-      if (!await Directory(outputPath).exists()) {
+      if (!await Directory(outputPath).exists() || force) {
         List<String> cmd = [
           javaPath,
           "-jar",
@@ -44,6 +49,30 @@ class ApkParser {
         //   print(cmd.join(" "));
         //   return "";
         // }
+
+        // 1. 创建 SnackBar（底部显示，带进度条）
+        final snackBar = SnackBar(
+          backgroundColor: Colors.grey[800],
+          content: Column(
+            mainAxisSize: MainAxisSize.min, // 自适应高度
+            children: [
+              const Text(
+                "正在解析APK，请稍候...",
+                style: TextStyle(color: Colors.white),
+              ),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                // 底部线性进度条
+                backgroundColor: Colors.grey[600],
+                valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
+              ),
+            ],
+          ),
+          duration: const Duration(days: 1), // 手动控制关闭，避免自动消失
+          behavior: SnackBarBehavior.fixed, // 固定在底部（Windows/桌面端必加）
+        );
+        ScaffoldMessenger.of(context).showSnackBar(snackBar);
+
         Process process = await Process.start(
           cmd.join(" "),
           [],
@@ -78,11 +107,27 @@ class ApkParser {
         if (exitCode != 0) {
           throw Exception("JAR执行错误：未知错误");
         }
+        ScaffoldMessenger.of(context).hideCurrentSnackBar(); // 关闭进度条
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("APK 解析成功！"),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 2),
+          ),
+        );
       }
       mApkDecodePath = outputPath;
       return outputPath;
     } catch (e) {
       print("调用内置JAR失败：$e");
+      ScaffoldMessenger.of(context).hideCurrentSnackBar(); // 关闭进度条
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("解析失败：$e"),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 3),
+        ),
+      );
       return outputPath;
     }
   }
@@ -145,6 +190,17 @@ class ApkParser {
     // 4. 获取节点文本（应用名）
     final appName = appNameNode.text.trim();
     return appName;
+  }
+
+  /// 考虑从清单文件获取真实路径
+  Future<String> getIconPath() async {
+    String iconPath = path.join(
+      mApkDecodePath,
+      "res",
+      "mipmap-xxxhdpi",
+      "icon.png",
+    );
+    return iconPath;
   }
 
   // 获取应用内置的JRE的java.exe路径

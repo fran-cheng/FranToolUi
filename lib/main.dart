@@ -42,6 +42,7 @@ class _MyHomePageState extends State<MyHomePage> {
   String versionName = "";
   int minSdkVersion = 0;
   int targetSdkVersion = 0;
+  bool isForce = false; // 开关状
 
   String getDefaultIconPath() {
     // Directory.current = exe所在目录（如：build/windows/x64/Release/runner/）
@@ -85,8 +86,9 @@ class _MyHomePageState extends State<MyHomePage> {
         return; // 终止后续逻辑
       }
       ApkParser apkParser = new ApkParser();
-      await apkParser.apktoolDecode(path);
+      await apkParser.apktoolDecode(context, path, force: isForce);
       Map<String, dynamic> mapInfo = await apkParser.parseApktoolYml();
+      iconPath = await apkParser.getIconPath();
       packageName = await apkParser.getManifestPackageName();
       appName = await apkParser.getAppName();
       setState(() {
@@ -95,24 +97,20 @@ class _MyHomePageState extends State<MyHomePage> {
         minSdkVersion = mapInfo['sdkInfo']['minSdkVersion'];
         targetSdkVersion = mapInfo['sdkInfo']['targetSdkVersion'];
         packageName;
+        iconPath;
       });
     }
   }
 
   // 图片展示组件
   Widget buildMax50Image() {
-    // 先校验文件是否存在（避坑）
-    File imageFile = File(getDefaultIconPath());
-    if (!imageFile.existsSync()) {
-      return const Text("图片文件不存在"); // 兜底UI
-    }
-
+    getDefaultIconPath();
     return Container(
       width: 50, // 最大宽度50
       height: 50, // 最大高度50
       color: Colors.grey[100], // 可选：背景色（图片小于512时显示）
       child: Image.file(
-        imageFile,
+        File(iconPath),
         fit: BoxFit.contain, // 核心：保持比例，自适应容器（不超过512）
         // 可选：图片加载失败兜底
         errorBuilder: (context, error, stackTrace) {
@@ -177,6 +175,19 @@ class _MyHomePageState extends State<MyHomePage> {
                     ElevatedButton(
                       onPressed: apkFilePicker,
                       child: Text("选择文件"),
+                    ),
+                    Row(
+                      children: [
+                        Text("强制更新"),
+                        Switch(
+                          value: isForce,
+                          onChanged: (bool value) {
+                            setState(() {
+                              isForce = value;
+                            });
+                          },
+                        ),
+                      ],
                     ),
                   ],
                 ),
