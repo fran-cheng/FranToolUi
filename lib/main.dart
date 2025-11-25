@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:frantool/uitls/apk_parser.dart';
 import 'package:path/path.dart' as path;
+import 'package:open_filex/open_filex.dart';
 
 void main() {
   // 关键：Windows端插件初始化必须加这行
@@ -52,6 +53,7 @@ class _MyHomePageState extends State<MyHomePage> {
   String keyAlias = "";
   String keyPassword = "";
   String storePassword = "";
+  String mApkDecodePath = "";
 
   String getDefaultIconPath() {
     // Directory.current = exe所在目录（如：build/windows/x64/Release/runner/）
@@ -169,9 +171,27 @@ class _MyHomePageState extends State<MyHomePage> {
         showSnackBar('文件路径不允许包含空格，请选择路径中无空格的文件！', isError: true);
         return; // 终止后续逻辑
       }
-      // todo 获取签名文件，并要求输入 签名， 别名，key
+
+      setState(() {
+        keyFilePath = path;
+      });
     }
   }
+
+  Future<void> openDir(String dirPath) async {
+    if (!Directory(dirPath).existsSync()) {
+      showSnackBar("还未解压apk", isError: true);
+      return;
+    }
+    final result = await OpenFilex.open(dirPath);
+    if (result.type == ResultType.done) {
+      showSnackBar("成功打开文件夹：$dirPath");
+    } else {
+      showSnackBar("打开失败：${result.message}", isError: true);
+    }
+  }
+
+  Future<void> buildApk() async {}
 
   Future<void> apkFilePicker() async {
     if (waitDecode) {
@@ -216,6 +236,7 @@ class _MyHomePageState extends State<MyHomePage> {
         targetSdkVersion = mapInfo['sdkInfo']['targetSdkVersion'];
         packageName = manifestInfo['packageName'];
         sha1Base64 = sha1ToFacebookHash(signInfo.substring(5));
+        mApkDecodePath = apkParser.mApkDecodePath;
       });
     }
   }
@@ -373,7 +394,7 @@ class _MyHomePageState extends State<MyHomePage> {
                     ),
                     Row(
                       children: [
-                        Text("强制更新"),
+                        Text("强制解包"),
                         Switch(
                           value: isForce,
                           onChanged: (bool value) {
@@ -455,6 +476,20 @@ class _MyHomePageState extends State<MyHomePage> {
             ),
           ),
         ],
+      ),
+      bottomNavigationBar: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            ElevatedButton(
+              onPressed: () => openDir(mApkDecodePath),
+              child: Text("解包目录"),
+            ),
+            ElevatedButton(onPressed: buildApk, child: Text("构建apk")),
+            ElevatedButton(onPressed: buildApk, child: Text("复制Apk")),
+          ],
+        ),
       ),
     );
   }
