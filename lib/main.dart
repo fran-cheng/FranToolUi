@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:frantool/uitls/apk_parser.dart';
 import 'package:path/path.dart' as path;
 
@@ -59,14 +60,95 @@ class _MyHomePageState extends State<MyHomePage> {
     return iconPath;
   }
 
+  Future<void> copyDate(String arg) async {
+    if (arg.isEmpty) {
+      showSnackBar("参数为空，无法复制", isError: true);
+      return;
+    }
+    // 写入剪贴板
+    await Clipboard.setData(ClipboardData(text: arg));
+    showSnackBar("已复制：$arg");
+  }
+
+  // 3. 修改功能：弹出输入框修改appName
+  void editDate(String tag, dynamic arg, Function(dynamic) onChanged) {
+    // 定义输入控制器，默认填充当前appName
+    String inputText = arg.toString();
+    final TextEditingController controller = TextEditingController(
+      text: inputText,
+    );
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text("修改$tag"),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          // 自动聚焦
+          inputFormatters: arg is int
+              ? [FilteringTextInputFormatter.digitsOnly] // 仅数字输入
+              : null,
+          decoration: InputDecoration(
+            hintText: "请输入新的$tag",
+            border: OutlineInputBorder(),
+          ),
+          // 可选：限制输入长度
+          maxLength: 50,
+        ),
+        actions: [
+          // 取消按钮
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text("取消"),
+          ),
+          // 确认按钮
+          TextButton(
+            onPressed: () {
+              final String newArg = controller.text.trim();
+              if (newArg.isEmpty) {
+                showSnackBar("$tag不能为空", isError: true);
+                return;
+              }
+
+              // 更新状态变量（刷新UI）
+              setState(() {
+                if (arg is int) {
+                  // 校验是否为合法数字
+                  final int? numValue = int.tryParse(newArg);
+                  arg = numValue;
+                } else {
+                  arg = newArg;
+                }
+                onChanged(arg);
+              });
+              Navigator.pop(context); // 关闭对话框
+              showSnackBar("修改成功：$newArg");
+            },
+            child: const Text("确认"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void showSnackBar(String message, {bool isError = false}) {
+    if (!context.mounted) return; // 避免上下文销毁报错
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? Colors.red : Colors.orange,
+        duration: const Duration(seconds: 2),
+        // 桌面端优化：悬浮显示，避免被遮挡
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(16),
+      ),
+    );
+  }
+
   Future<void> apkFilePicker() async {
     if (waitDecode) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('正在进行解压，请稍等！'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      showSnackBar('正在进行解压，请稍等！');
       return;
     }
     FilePickerResult? result = await FilePicker.platform.pickFiles(
@@ -77,22 +159,11 @@ class _MyHomePageState extends State<MyHomePage> {
       String? path = result.files.single.path;
       print('文件路径：$path'); // 验证 Windows 下是否能获取 D:/xxx/xxx.txt 这类路径
       if (path == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('未获取到文件路径！'),
-            backgroundColor: Colors.orange,
-          ),
-        );
+        showSnackBar('未获取到文件路径！');
         return;
       }
       if (path.contains(' ')) {
-        // UI提示用户路径含空格
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('文件路径不允许包含空格，请选择路径中无空格的APK文件！'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        showSnackBar('文件路径不允许包含空格，请选择路径中无空格的APK文件！', isError: true);
         return; // 终止后续逻辑
       }
       waitDecode = true;
@@ -142,6 +213,19 @@ class _MyHomePageState extends State<MyHomePage> {
     );
   }
 
+  Widget buildEditText(String tag, dynamic arg, Function(dynamic) onChanged) {
+    return InkWell(
+      onTap: () => editDate(tag, arg, onChanged),
+      // 点击修改
+      onLongPress: () => copyDate(arg.toString()),
+      // 长按复制
+      // 点击波纹效果（提升体验）
+      splashColor: Colors.blue.withOpacity(0.2),
+      borderRadius: BorderRadius.circular(4),
+      child: Text("$tag：$arg"),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -176,12 +260,32 @@ class _MyHomePageState extends State<MyHomePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 10,
                   children: [
-                    Text("应用名：$appName"),
-                    Text("包名：$packageName"),
-                    Text("版本名：$versionName"),
-                    Text("版本号：$versionCode"),
-                    Text("minSdkVersion：$minSdkVersion"),
-                    Text("targetSdkVersion：$targetSdkVersion"),
+                    buildEditText("应用名", appName, (value) => appName = value),
+                    buildEditText(
+                      "包名",
+                      packageName,
+                      (value) => packageName = value,
+                    ),
+                    buildEditText(
+                      "版本名",
+                      versionName,
+                      (value) => versionName = value,
+                    ),
+                    buildEditText(
+                      "版本号",
+                      versionCode,
+                      (value) => versionCode = value,
+                    ),
+                    buildEditText(
+                      "minSdkVersion",
+                      minSdkVersion,
+                      (value) => minSdkVersion = value,
+                    ),
+                    buildEditText(
+                      "targetSdkVersion",
+                      targetSdkVersion,
+                      (value) => targetSdkVersion = value,
+                    ),
                   ],
                 ),
                 Column(
