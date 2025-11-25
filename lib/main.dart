@@ -39,6 +39,7 @@ class _MyHomePageState extends State<MyHomePage> {
   String appName = "";
   String packageName = "";
   String iconPath = "";
+  String signInfo = "";
   int versionCode = 0;
   String versionName = "";
   int minSdkVersion = 0;
@@ -146,6 +147,26 @@ class _MyHomePageState extends State<MyHomePage> {
     );
   }
 
+  Future<void> signFilePicker() async {
+    FilePickerResult? result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['keystore', "jks"],
+    );
+    if (result != null) {
+      String? path = result.files.single.path;
+      print('文件路径：$path'); // 验证 Windows 下是否能获取 D:/xxx/xxx.txt 这类路径
+      if (path == null) {
+        showSnackBar('未获取到文件路径！');
+        return;
+      }
+      if (path.contains(' ')) {
+        showSnackBar('文件路径不允许包含空格，请选择路径中无空格的文件！', isError: true);
+        return; // 终止后续逻辑
+      }
+      // todo 获取签名文件，并要求输入 签名， 别名，key
+    }
+  }
+
   Future<void> apkFilePicker() async {
     if (waitDecode) {
       showSnackBar('正在进行解压，请稍等！');
@@ -180,6 +201,7 @@ class _MyHomePageState extends State<MyHomePage> {
         name: labelName.substring(labelName.lastIndexOf('/') + 1),
       );
       iconPath = await apkParser.getIconPath(iconPaths[0], iconPaths[1]);
+      signInfo = await apkParser.getSignInfo();
       setState(() {
         versionCode = mapInfo['versionInfo']['versionCode'];
         versionName = mapInfo['versionInfo']['versionName'].toString();
@@ -234,8 +256,8 @@ class _MyHomePageState extends State<MyHomePage> {
         title: Text(widget.title),
         centerTitle: true,
       ),
-      body: Stack(
-        alignment: Alignment.center,
+      body: Column(
+        // alignment: Alignment.center,
         children: [
           Container(
             decoration: BoxDecoration(
@@ -285,6 +307,64 @@ class _MyHomePageState extends State<MyHomePage> {
                       "targetSdkVersion",
                       targetSdkVersion,
                       (value) => targetSdkVersion = value,
+                    ),
+                    Text("签名:$signInfo"),
+                  ],
+                ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  spacing: 10,
+                  children: [
+                    buildMax50Image(),
+                    ElevatedButton(
+                      onPressed: apkFilePicker,
+                      child: Text("选择文件"),
+                    ),
+                    Row(
+                      children: [
+                        Text("强制更新"),
+                        Switch(
+                          value: isForce,
+                          onChanged: (bool value) {
+                            setState(() {
+                              isForce = value;
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              // 边框配置（颜色+宽度+样式）
+              border: Border.all(
+                color: Colors.blue, // 边框颜色（必填）
+                width: 2, // 边框宽度（默认1.0，可选）
+                style: BorderStyle
+                    .solid, // 边框样式：solid(实线，默认)/dashed(虚线)/dotted(点线)
+              ),
+              // 可选：容器背景色（注意：不能同时用Container的color属性，否则冲突）
+              // color: Colors.grey[100],
+              borderRadius: BorderRadius.circular(16), // 圆角半径（单位dp，值越大越圆）
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+            margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    ElevatedButton(
+                      onPressed: signFilePicker,
+                      child: Text("签名文件"),
                     ),
                   ],
                 ),

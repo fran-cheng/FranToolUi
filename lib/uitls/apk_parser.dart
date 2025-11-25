@@ -6,6 +6,7 @@ import 'package:xml/xml.dart';
 
 class ApkParser {
   String mApkDecodePath = "";
+  String mApkPath = "";
 
   // 判断当前是否是Debug模式（Flutter内置常量）
   bool get isDebugMode {
@@ -19,6 +20,7 @@ class ApkParser {
     String apkPath, {
     bool force = false,
   }) async {
+    mApkPath = apkPath;
     String outputPath = "";
     try {
       String jarPath = getApktoolInJarPath();
@@ -249,7 +251,6 @@ class ApkParser {
     return result;
   }
 
-  /// 考虑从清单文件获取真实路径
   Future<String> getAppName({String? stringsPath, required String name}) async {
     stringsPath ??= path.join(mApkDecodePath, "res", "values", "strings.xml");
     String xmlContent = File(stringsPath).readAsStringSync().trim();
@@ -268,7 +269,6 @@ class ApkParser {
     return appName;
   }
 
-  /// 考虑从清单文件获取真实路径
   Future<String> getIconPath(String prefixDir, String iconName) async {
     Directory resDir = Directory(path.join(mApkDecodePath, "res"));
     final List<Directory> mipmapDirs = [];
@@ -310,6 +310,44 @@ class ApkParser {
     return "";
   }
 
+  Future<String> getSignInfo({String? apkPath}) async {
+    String result = "";
+    apkPath ??= mApkPath;
+    String keyToolPath = getKeyToolPath();
+    String jarPath = getApktoolInJarPath();
+    if (apkPath.isNotEmpty) {
+      Process process = await Process.start(
+        keyToolPath,
+        ['-printcert ', '-v ', '-jarfile', apkPath],
+        runInShell: true,
+        workingDirectory: path.dirname(jarPath),
+      );
+      process.stdout
+          .transform(SystemEncoding().decoder)
+          .listen(
+            (String chunk) {
+              if (chunk.trim().isNotEmpty) {
+                if (chunk.contains("MD5") || chunk.contains("SHA1")) {
+                  result += chunk;
+                }
+              }
+            },
+            onDone: () => print("onDone"), // 流结束时触发
+            onError: (e) => print("onError： $e"),
+          );
+      int exitCode = await process.exitCode;
+      if (exitCode != 0) {
+        throw Exception("JAR执行错误：未知错误");
+      }
+    }
+    RegExp sha1Reg = RegExp(r'SHA1.*', caseSensitive: true);
+    final Match? match = sha1Reg.firstMatch(result);
+    result = match!.group(0)!;
+    print("result : $result");
+
+    return result;
+  }
+
   // 获取应用内置的JRE的java.exe路径
   String getJavaPath() {
     String javaPath;
@@ -330,6 +368,31 @@ class ApkParser {
         "jbr",
         "bin",
         "java.exe",
+      );
+    }
+
+    return javaPath;
+  }
+
+  String getKeyToolPath() {
+    String javaPath;
+    if (isDebugMode) {
+      javaPath = path.join(
+        Directory.current.path,
+        "windows",
+        "runner",
+        "assets",
+        "jbr",
+        "bin",
+        "keytool.exe",
+      );
+    } else {
+      javaPath = path.join(
+        Directory.current.path,
+        "assets",
+        "jbr",
+        "bin",
+        "keytool.exe",
       );
     }
 
