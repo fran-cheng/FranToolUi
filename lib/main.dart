@@ -43,6 +43,7 @@ class _MyHomePageState extends State<MyHomePage> {
   int minSdkVersion = 0;
   int targetSdkVersion = 0;
   bool isForce = false; // 开关状
+  bool waitDecode = false; // 开关状
 
   String getDefaultIconPath() {
     // Directory.current = exe所在目录（如：build/windows/x64/Release/runner/）
@@ -59,6 +60,15 @@ class _MyHomePageState extends State<MyHomePage> {
   }
 
   Future<void> apkFilePicker() async {
+    if (waitDecode) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('正在进行解压，请稍等！'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
     FilePickerResult? result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['apk'],
@@ -85,19 +95,26 @@ class _MyHomePageState extends State<MyHomePage> {
         );
         return; // 终止后续逻辑
       }
+      waitDecode = true;
       ApkParser apkParser = new ApkParser();
       await apkParser.apktoolDecode(context, path, force: isForce);
+      waitDecode = false;
       Map<String, dynamic> mapInfo = await apkParser.parseApktoolYml();
-      iconPath = await apkParser.getIconPath();
-      packageName = await apkParser.getManifestPackageName();
-      appName = await apkParser.getAppName();
+
+      Map<String, dynamic> manifestInfo = await apkParser.getManifestInfo();
+      String labelName = manifestInfo['application']['label'];
+      String icon = manifestInfo['application']['icon'];
+      List<String> iconPaths = icon.replaceAll("@", "").split("/");
+      appName = await apkParser.getAppName(
+        name: labelName.substring(labelName.lastIndexOf('/') + 1),
+      );
+      iconPath = await apkParser.getIconPath(iconPaths[0], iconPaths[1]);
       setState(() {
         versionCode = mapInfo['versionInfo']['versionCode'];
         versionName = mapInfo['versionInfo']['versionName'].toString();
         minSdkVersion = mapInfo['sdkInfo']['minSdkVersion'];
         targetSdkVersion = mapInfo['sdkInfo']['targetSdkVersion'];
-        packageName;
-        iconPath;
+        packageName = manifestInfo['packageName'];
       });
     }
   }
@@ -111,6 +128,7 @@ class _MyHomePageState extends State<MyHomePage> {
       color: Colors.grey[100], // 可选：背景色（图片小于512时显示）
       child: Image.file(
         File(iconPath),
+        // key: ValueKey(iconPath),
         fit: BoxFit.contain, // 核心：保持比例，自适应容器（不超过512）
         // 可选：图片加载失败兜底
         errorBuilder: (context, error, stackTrace) {

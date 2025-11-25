@@ -135,7 +135,7 @@ class ApkParser {
   // 解析Assets中的yml文件
   Future<Map<String, dynamic>> parseApktoolYml({String? apktoolYmlPath}) async {
     apktoolYmlPath ??= path.join(mApkDecodePath, "apktool.yml");
-    print("fran : $apktoolYmlPath");
+    // print("fran : $apktoolYmlPath");
     String ymlContent = File(apktoolYmlPath).readAsStringSync().trim();
     try {
       dynamic yamlResult = loadYaml(ymlContent);
@@ -162,19 +162,95 @@ class ApkParser {
     }
   }
 
-  Future<String> getManifestPackageName({String? mainFestPath}) async {
+  Future<Map<String, dynamic>> getManifestInfo({String? mainFestPath}) async {
+    final Map<String, dynamic> result = {};
     mainFestPath ??= path.join(mApkDecodePath, "AndroidManifest.xml");
     String xmlContent = File(mainFestPath).readAsStringSync().trim();
     final document = XmlDocument.parse(xmlContent);
-    // Android 命名空间（必须，否则解析不到 android:xxx 属性）
-    // const androidNs = 'http://schemas.android.com/apk/res/android';
-    final manifestNode = document.findElements('manifest').first;
-    final packageName = manifestNode.getAttribute('package');
-    return packageName.toString();
+    // Android 核心命名空间（必须，否则解析不到 android:xxx 属性）
+    const String androidNs = 'http://schemas.android.com/apk/res/android';
+    final XmlElement manifestNode = document.findElements('manifest').first;
+    result['packageName'] = manifestNode.getAttribute('package'); // 包名
+    result['versionCode'] = manifestNode.getAttribute(
+      'platformBuildVersionCode',
+    ); // 版本号（可选）
+    result['versionName'] = manifestNode.getAttribute(
+      'platformBuildVersionName',
+    ); // 版本名称（可选）
+
+    // 3.2 权限列表（uses-permission 节点）
+    final List<XmlElement> permissionNodes = manifestNode
+        .findElements('uses-permission')
+        .toList();
+    final List<String> permissions = [];
+    for (final permNode in permissionNodes) {
+      final String? permName = permNode.getAttribute(
+        'name',
+        namespace: androidNs,
+      );
+      if (permName != null && permName.isNotEmpty) {
+        permissions.add(permName);
+      }
+    }
+    result['permissions'] = permissions;
+
+    // 3.3 Application 配置
+    final XmlElement applicationNode = manifestNode
+        .findElements('application')
+        .first;
+    final Map<String, dynamic> application = {
+      'label': applicationNode.getAttribute('label', namespace: androidNs),
+      'icon': applicationNode.getAttribute('icon', namespace: androidNs),
+      'theme': applicationNode.getAttribute('theme', namespace: androidNs),
+      'debuggable':
+          applicationNode.getAttribute('debuggable', namespace: androidNs) ==
+          'true',
+    };
+    result['application'] = application;
+
+    // 3.4 Activity 列表（含主 Activity 标记）
+    final List<XmlElement> activityNodes = document
+        .findAllElements('activity')
+        .toList();
+    final List<Map<String, dynamic>> activities = [];
+    for (final activityNode in activityNodes) {
+      final String activityName = activityNode
+          .getAttribute('name', namespace: androidNs)
+          .toString();
+      // 判断是否为主 Activity（MAIN + LAUNCHER）
+      final bool isMain = activityNode.findElements('intent-filter').any((
+        filter,
+      ) {
+        final bool hasMainAction = filter
+            .findElements('action')
+            .any(
+              (a) =>
+                  a.getAttribute('name', namespace: androidNs) ==
+                  'android.intent.action.MAIN',
+            );
+        final bool hasLauncherCategory = filter
+            .findElements('category')
+            .any(
+              (c) =>
+                  c.getAttribute('name', namespace: androidNs) ==
+                  'android.intent.category.LAUNCHER',
+            );
+        return hasMainAction && hasLauncherCategory;
+      });
+      // 收集 Activity 配置
+      activities.add({
+        'name': activityName,
+        'isMain': isMain,
+        'label': activityNode.getAttribute('label', namespace: androidNs),
+      });
+    }
+    result['activities'] = activities;
+
+    return result;
   }
 
   /// 考虑从清单文件获取真实路径
-  Future<String> getAppName({String? stringsPath}) async {
+  Future<String> getAppName({String? stringsPath, required String name}) async {
     stringsPath ??= path.join(mApkDecodePath, "res", "values", "strings.xml");
     String xmlContent = File(stringsPath).readAsStringSync().trim();
     final document = XmlDocument.parse(xmlContent);
@@ -183,8 +259,8 @@ class ApkParser {
     final appNameNode = document
         .findAllElements('string')
         .firstWhere(
-          (node) => node.getAttribute('name') == 'app_name',
-          orElse: () => throw Exception('未找到 app_name 节点'),
+          (node) => node.getAttribute('name') == name,
+          orElse: () => throw Exception('未找到 $name 节点'),
         );
 
     // 4. 获取节点文本（应用名）
@@ -193,14 +269,45 @@ class ApkParser {
   }
 
   /// 考虑从清单文件获取真实路径
-  Future<String> getIconPath() async {
-    String iconPath = path.join(
-      mApkDecodePath,
-      "res",
-      "mipmap-xxxhdpi",
-      "icon.png",
-    );
-    return iconPath;
+  Future<String> getIconPath(String prefixDir, String iconName) async {
+    Directory resDir = Directory(path.join(mApkDecodePath, "res"));
+    final List<Directory> mipmapDirs = [];
+    await for (final FileSystemEntity entity in resDir.list()) {
+      // 3. 筛选：是目录 + 名称以 mipmap 开头
+      if (entity is Directory) {
+        // 获取文件夹名称（如 "mipmap-hdpi" → 提取最后一段路径）
+        final String dirName = path.basename(entity.path);
+        // 匹配前缀：mipmap
+        if (dirName.startsWith(prefixDir)) {
+          mipmapDirs.add(entity);
+        }
+      }
+    }
+
+    await for (final FileSystemEntity entity
+        in mipmapDirs[mipmapDirs.length - 1].list()) {
+      // 3. 筛选：是目录 + 名称以 mipmap 开头
+      if (entity is File) {
+        // 获取文件夹名称（如 "mipmap-hdpi" → 提取最后一段路径）
+        final String dirName = path.basenameWithoutExtension(entity.path);
+        // 匹配前缀：mipmap
+        if (dirName == iconName) {
+          return entity.path;
+        }
+      }
+    }
+    await for (final FileSystemEntity entity in mipmapDirs[0].list()) {
+      // 3. 筛选：是目录 + 名称以 mipmap 开头
+      if (entity is File) {
+        // 获取文件夹名称（如 "mipmap-hdpi" → 提取最后一段路径）
+        final String dirName = path.basenameWithoutExtension(entity.path);
+        // 匹配前缀：mipmap
+        if (dirName == iconName) {
+          return entity.path;
+        }
+      }
+    }
+    return "";
   }
 
   // 获取应用内置的JRE的java.exe路径
