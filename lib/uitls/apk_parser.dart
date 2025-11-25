@@ -343,8 +343,6 @@ class ApkParser {
     RegExp sha1Reg = RegExp(r'SHA1.*', caseSensitive: true);
     final Match? match = sha1Reg.firstMatch(result);
     result = match!.group(0)!;
-    print("result : $result");
-
     return result;
   }
 

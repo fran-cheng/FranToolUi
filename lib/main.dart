@@ -47,7 +47,11 @@ class _MyHomePageState extends State<MyHomePage> {
   int minSdkVersion = 0;
   int targetSdkVersion = 0;
   bool isForce = false; // 开关状
-  bool waitDecode = false; // 开关状
+  bool waitDecode = false;
+  String keyFilePath = "";
+  String keyAlias = "";
+  String keyPassword = "";
+  String storePassword = "";
 
   String getDefaultIconPath() {
     // Directory.current = exe所在目录（如：build/windows/x64/Release/runner/）
@@ -400,40 +404,48 @@ class _MyHomePageState extends State<MyHomePage> {
             ),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
             margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Column(
               children: [
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 10,
+                Text("签名配置（不配则使用默认签名）"),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    ElevatedButton(
-                      onPressed: signFilePicker,
-                      child: Text("签名文件"),
-                    ),
-                  ],
-                ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  spacing: 10,
-                  children: [
-                    buildMax50Image(),
-                    ElevatedButton(
-                      onPressed: apkFilePicker,
-                      child: Text("选择文件"),
-                    ),
-                    Row(
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 10,
                       children: [
-                        Text("强制更新"),
-                        Switch(
-                          value: isForce,
-                          onChanged: (bool value) {
-                            setState(() {
-                              isForce = value;
-                            });
-                          },
+                        buildEditText(
+                          "签名文件",
+                          keyFilePath,
+                          (value) => keyFilePath = value,
+                          canClick: false,
+                        ),
+                        buildEditText(
+                          "keyAlias",
+                          keyAlias,
+                          (value) => keyAlias = value,
+                        ),
+                        buildEditText(
+                          "keyPassword",
+                          keyPassword,
+                          (value) => keyPassword = value,
+                        ),
+                        buildEditText(
+                          "storePassword",
+                          storePassword,
+                          (value) => storePassword = value,
+                        ),
+                      ],
+                    ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      spacing: 10,
+                      children: [
+                        ElevatedButton(
+                          onPressed: signFilePicker,
+                          child: Text("签名文件"),
                         ),
                       ],
                     ),
