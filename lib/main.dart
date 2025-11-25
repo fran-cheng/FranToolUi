@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -40,6 +41,7 @@ class _MyHomePageState extends State<MyHomePage> {
   String packageName = "";
   String iconPath = "";
   String signInfo = "";
+  String sha1Base64 = "";
   int versionCode = 0;
   String versionName = "";
   int minSdkVersion = 0;
@@ -202,14 +204,42 @@ class _MyHomePageState extends State<MyHomePage> {
       );
       iconPath = await apkParser.getIconPath(iconPaths[0], iconPaths[1]);
       signInfo = await apkParser.getSignInfo();
+
       setState(() {
         versionCode = mapInfo['versionInfo']['versionCode'];
         versionName = mapInfo['versionInfo']['versionName'].toString();
         minSdkVersion = mapInfo['sdkInfo']['minSdkVersion'];
         targetSdkVersion = mapInfo['sdkInfo']['targetSdkVersion'];
         packageName = manifestInfo['packageName'];
+        sha1Base64 = sha1ToFacebookHash(signInfo.substring(5));
       });
     }
+  }
+
+  String sha1ToFacebookHash(String sha1WithColon) {
+    // 步骤 1：移除 SHA1 中的冒号，转为纯16进制字符串
+    String sha1Hex = sha1WithColon.replaceAll(':', '').trim();
+
+    // 步骤 2：16进制字符串转字节数组
+    Uint8List sha1Bytes = _hexStringToBytes(sha1Hex);
+
+    // 步骤 3：对字节数组做 Base64 编码（Facebook 要求的格式）
+    String base64Hash = base64.encode(sha1Bytes);
+
+    return base64Hash;
+  }
+
+  /// 辅助函数：16进制字符串转字节数组
+  Uint8List _hexStringToBytes(String hex) {
+    if (hex.length % 2 != 0) {
+      throw ArgumentError("SHA1 16进制字符串长度必须为偶数");
+    }
+    Uint8List bytes = Uint8List(hex.length ~/ 2);
+    for (int i = 0; i < hex.length; i += 2) {
+      String hexPair = hex.substring(i, i + 2);
+      bytes[i ~/ 2] = int.parse(hexPair, radix: 16);
+    }
+    return bytes;
   }
 
   // 图片展示组件
@@ -235,9 +265,14 @@ class _MyHomePageState extends State<MyHomePage> {
     );
   }
 
-  Widget buildEditText(String tag, dynamic arg, Function(dynamic) onChanged) {
+  Widget buildEditText(
+    String tag,
+    dynamic arg,
+    Function(dynamic) onChanged, {
+    bool canClick = true,
+  }) {
     return InkWell(
-      onTap: () => editDate(tag, arg, onChanged),
+      onTap: canClick ? () => editDate(tag, arg, onChanged) : null,
       // 点击修改
       onLongPress: () => copyDate(arg.toString()),
       // 长按复制
@@ -308,7 +343,18 @@ class _MyHomePageState extends State<MyHomePage> {
                       targetSdkVersion,
                       (value) => targetSdkVersion = value,
                     ),
-                    Text("签名:$signInfo"),
+                    buildEditText(
+                      "签名",
+                      signInfo,
+                      (value) => signInfo = value,
+                      canClick: false,
+                    ),
+                    buildEditText(
+                      "sha1散列",
+                      sha1Base64,
+                      (value) => sha1Base64 = value,
+                      canClick: false,
+                    ),
                   ],
                 ),
                 Column(
