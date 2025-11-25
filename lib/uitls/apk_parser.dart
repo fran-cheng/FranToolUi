@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:path/path.dart' as path;
 import 'package:yaml/yaml.dart';
+import 'package:xml/xml.dart';
 
 class ApkParser {
   String mApkDecodePath = "";
@@ -114,6 +115,36 @@ class ApkParser {
       print("解析Assets YML失败：$e");
       return {};
     }
+  }
+
+  Future<String> getManifestPackageName({String? mainFestPath}) async {
+    mainFestPath ??= path.join(mApkDecodePath, "AndroidManifest.xml");
+    String xmlContent = File(mainFestPath).readAsStringSync().trim();
+    final document = XmlDocument.parse(xmlContent);
+    // Android 命名空间（必须，否则解析不到 android:xxx 属性）
+    // const androidNs = 'http://schemas.android.com/apk/res/android';
+    final manifestNode = document.findElements('manifest').first;
+    final packageName = manifestNode.getAttribute('package');
+    return packageName.toString();
+  }
+
+  /// 考虑从清单文件获取真实路径
+  Future<String> getAppName({String? stringsPath}) async {
+    stringsPath ??= path.join(mApkDecodePath, "res", "values", "strings.xml");
+    String xmlContent = File(stringsPath).readAsStringSync().trim();
+    final document = XmlDocument.parse(xmlContent);
+    // Android 命名空间（必须，否则解析不到 android:xxx 属性）
+    // const androidNs = 'http://schemas.android.com/apk/res/android';
+    final appNameNode = document
+        .findAllElements('string')
+        .firstWhere(
+          (node) => node.getAttribute('name') == 'app_name',
+          orElse: () => throw Exception('未找到 app_name 节点'),
+        );
+
+    // 4. 获取节点文本（应用名）
+    final appName = appNameNode.text.trim();
+    return appName;
   }
 
   // 获取应用内置的JRE的java.exe路径

@@ -87,11 +87,14 @@ class _MyHomePageState extends State<MyHomePage> {
       ApkParser apkParser = new ApkParser();
       await apkParser.apktoolDecode(path);
       Map<String, dynamic> mapInfo = await apkParser.parseApktoolYml();
+      packageName = await apkParser.getManifestPackageName();
+      appName = await apkParser.getAppName();
       setState(() {
         versionCode = mapInfo['versionInfo']['versionCode'];
         versionName = mapInfo['versionInfo']['versionName'].toString();
         minSdkVersion = mapInfo['sdkInfo']['minSdkVersion'];
         targetSdkVersion = mapInfo['sdkInfo']['targetSdkVersion'];
+        packageName;
       });
     }
   }
