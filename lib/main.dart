@@ -1,7 +1,9 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:frantool/uitls/apk_parser.dart';
-import 'package:flutter/material.dart';
+import 'package:path/path.dart' as path;
 
 void main() {
   // 关键：Windows端插件初始化必须加这行
@@ -33,6 +35,28 @@ class MyHomePage extends StatefulWidget {
 }
 
 class _MyHomePageState extends State<MyHomePage> {
+  String appName = "";
+  String packageName = "";
+  String iconPath = "";
+  int versionCode = 0;
+  String versionName = "";
+  int minSdkVersion = 0;
+  int targetSdkVersion = 0;
+
+  String getDefaultIconPath() {
+    // Directory.current = exe所在目录（如：build/windows/x64/Release/runner/）
+    if (iconPath.isEmpty) {
+      iconPath = path.join(
+        Directory.current.path,
+        "windows",
+        "runner",
+        "assets",
+        "icon.png",
+      );
+    }
+    return iconPath;
+  }
+
   Future<void> apkFilePicker() async {
     FilePickerResult? result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -61,8 +85,42 @@ class _MyHomePageState extends State<MyHomePage> {
         return; // 终止后续逻辑
       }
       ApkParser apkParser = new ApkParser();
-      apkParser.apktoolDecode(path);
+      await apkParser.apktoolDecode(path);
+      Map<String, dynamic> mapInfo = await apkParser.parseApktoolYml();
+      setState(() {
+        versionCode = mapInfo['versionInfo']['versionCode'];
+        versionName = mapInfo['versionInfo']['versionName'].toString();
+        minSdkVersion = mapInfo['sdkInfo']['minSdkVersion'];
+        targetSdkVersion = mapInfo['sdkInfo']['targetSdkVersion'];
+      });
     }
+  }
+
+  // 图片展示组件
+  Widget buildMax50Image() {
+    // 先校验文件是否存在（避坑）
+    File imageFile = File(getDefaultIconPath());
+    if (!imageFile.existsSync()) {
+      return const Text("图片文件不存在"); // 兜底UI
+    }
+
+    return Container(
+      width: 50, // 最大宽度50
+      height: 50, // 最大高度50
+      color: Colors.grey[100], // 可选：背景色（图片小于512时显示）
+      child: Image.file(
+        imageFile,
+        fit: BoxFit.contain, // 核心：保持比例，自适应容器（不超过512）
+        // 可选：图片加载失败兜底
+        errorBuilder: (context, error, stackTrace) {
+          return const Icon(
+            Icons.image_not_supported,
+            size: 50,
+            color: Colors.grey,
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -99,13 +157,26 @@ class _MyHomePageState extends State<MyHomePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 10,
                   children: [
-                    Text("应用名："),
-                    Text("包名："),
-                    Text("版本名："),
-                    Text("版本号："),
+                    Text("应用名：$appName"),
+                    Text("包名：$packageName"),
+                    Text("版本名：$versionName"),
+                    Text("版本号：$versionCode"),
+                    Text("minSdkVersion：$minSdkVersion"),
+                    Text("targetSdkVersion：$targetSdkVersion"),
                   ],
                 ),
-                ElevatedButton(onPressed: apkFilePicker, child: Text("选择文件")),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  spacing: 10,
+                  children: [
+                    buildMax50Image(),
+                    ElevatedButton(
+                      onPressed: apkFilePicker,
+                      child: Text("选择文件"),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),

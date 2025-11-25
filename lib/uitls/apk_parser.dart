@@ -1,8 +1,9 @@
 import 'dart:io';
 import 'package:path/path.dart' as path;
+import 'package:yaml/yaml.dart';
 
 class ApkParser {
-  var mApkDecodePath;
+  String mApkDecodePath = "";
 
   // 判断当前是否是Debug模式（Flutter内置常量）
   bool get isDebugMode {
@@ -11,7 +12,7 @@ class ApkParser {
     return inDebug;
   }
 
-  Future<String> apktoolDecode(String apkPath) async {
+  Future<String> apktoolDecode(String apkPath, {bool force = false}) async {
     String outputPath = "";
     try {
       String jarPath = getApktoolInJarPath();
@@ -26,58 +27,92 @@ class ApkParser {
         path.dirname(jarPath),
         path.basenameWithoutExtension(apkPath),
       );
-      List<String> cmd = [
-        javaPath,
-        "-jar",
-        jarPath,
-        "d",
-        "-f",
-        "--only-main-classes",
-        apkPath,
-        '-out',
-        outputPath,
-      ];
-      if (true) {
-        print(cmd.join(" "));
-        return "";
-      }
-      Process process = await Process.start(
-        cmd.join(" "),
-        [],
-        runInShell: true,
-        workingDirectory: path.dirname(jarPath), // JRE所在目录
-      );
+      if (!await Directory(outputPath).exists()) {
+        List<String> cmd = [
+          javaPath,
+          "-jar",
+          jarPath,
+          "d",
+          "-f",
+          "--only-main-classes",
+          apkPath,
+          '-out',
+          outputPath,
+        ];
+        // if (true) {
+        //   print(cmd.join(" "));
+        //   return "";
+        // }
+        Process process = await Process.start(
+          cmd.join(" "),
+          [],
+          runInShell: true,
+          workingDirectory: path.dirname(jarPath), // JRE所在目录
+        );
 
-      process.stdout
-          .transform(SystemEncoding().decoder)
-          .listen(
-            (String chunk) {
-              if (chunk.trim().isNotEmpty) {
-                print(chunk);
-              }
-            },
-            onDone: () => print("onDone"), // 流结束时触发
-            onError: (e) => print("onError： $e"),
-          );
+        process.stdout
+            .transform(SystemEncoding().decoder)
+            .listen(
+              (String chunk) {
+                if (chunk.trim().isNotEmpty) {
+                  print(chunk);
+                }
+              },
+              onDone: () => print("onDone"), // 流结束时触发
+              onError: (e) => print("onError： $e"),
+            );
 
-      // 3. 实时监听stderr（标准错误输出）
-      process.stderr.transform(SystemEncoding().decoder).listen((String chunk) {
-        // 实时处理每一块错误输出（过滤_JAVA_OPTIONS提示）
-        if (chunk.trim().isNotEmpty) {
-          print(chunk);
+        // 3. 实时监听stderr（标准错误输出）
+        process.stderr.transform(SystemEncoding().decoder).listen((
+          String chunk,
+        ) {
+          // 实时处理每一块错误输出（过滤_JAVA_OPTIONS提示）
+          if (chunk.trim().isNotEmpty) {
+            print(chunk);
+          }
+        }, onError: (e) => print("onError： $e"));
+
+        // 4. 等待进程退出，获取退出码
+        int exitCode = await process.exitCode;
+        if (exitCode != 0) {
+          throw Exception("JAR执行错误：未知错误");
         }
-      }, onError: (e) => print("onError： $e"));
-
-      // 4. 等待进程退出，获取退出码
-      int exitCode = await process.exitCode;
-      if (exitCode != 0) {
-        throw Exception("JAR执行错误：未知错误");
       }
       mApkDecodePath = outputPath;
       return outputPath;
     } catch (e) {
       print("调用内置JAR失败：$e");
       return outputPath;
+    }
+  }
+
+  // 解析Assets中的yml文件
+  Future<Map<String, dynamic>> parseApktoolYml({String? apktoolYmlPath}) async {
+    apktoolYmlPath ??= path.join(mApkDecodePath, "apktool.yml");
+    print("fran : $apktoolYmlPath");
+    String ymlContent = File(apktoolYmlPath).readAsStringSync().trim();
+    try {
+      dynamic yamlResult = loadYaml(ymlContent);
+      Map<String, dynamic> result = Map<String, dynamic>.from(yamlResult);
+      // if (true) {
+      //   print("ymlContent : " + ymlContent);
+      //   print( result["versionInfo"]["versionName"]);
+      //   return {};
+      // }
+      // // 3. 转换为普通Map（方便后续操作，YamlMap和普通Map用法一致，但可转换）
+      // Map<String, dynamic> config = Map<String, dynamic>.from(yamlMap);
+      //
+      // // 示例：读取配置值
+      // String minSdkVersion = config['sdkInfo']['minSdkVersion'];
+      // String targetSdkVersion = config['sdkInfo']['targetSdkVersion'];
+      // // String versionCode = config['versionInfo']['versionCode'];
+      // // String versionName = config['versionInfo']['versionName'];
+      // print("minSdkVersion：$minSdkVersion，targetSdkVersion：$targetSdkVersion ");
+
+      return result;
+    } catch (e) {
+      print("解析Assets YML失败：$e");
+      return {};
     }
   }
 
