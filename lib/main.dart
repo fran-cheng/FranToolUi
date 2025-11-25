@@ -54,6 +54,7 @@ class _MyHomePageState extends State<MyHomePage> {
   String keyPassword = "";
   String storePassword = "";
   String mApkDecodePath = "";
+  String mApkOutPath = "";
 
   String getDefaultIconPath() {
     // Directory.current = exe所在目录（如：build/windows/x64/Release/runner/）
@@ -77,6 +78,50 @@ class _MyHomePageState extends State<MyHomePage> {
     // 写入剪贴板
     await Clipboard.setData(ClipboardData(text: arg));
     showSnackBar("已复制：$arg");
+  }
+
+  Future<void> copyFileToClipboard(String filePath) async {
+    // 1. 基础校验
+    if (filePath.isEmpty) {
+      showSnackBar("文件路径为空！，请先构建apk", isError: true);
+      return;
+    }
+    final File file = File(filePath);
+    if (!await file.exists()) {
+      showSnackBar("文件不存在：$filePath", isError: true);
+      return;
+    }
+
+    // 2. 构造 PowerShell 脚本（核心：调用 .NET API 设置文件剪贴板）
+    // 注意：路径要转义，支持中文
+    final String psScript =
+        '''
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+\$file = New-Object System.IO.FileInfo('${filePath.replaceAll("'", "''")}')
+\$files = @(\$file.FullName)
+[System.Windows.Forms.Clipboard]::SetFileDropList(\$files)
+''';
+
+    try {
+      // 3. 执行 PowerShell 命令
+      final ProcessResult result = await Process.run(
+        'powershell',
+        ['-Command', psScript],
+        runInShell: true, // 必须：Windows 下运行 shell 命令
+      );
+
+      // 4. 校验结果
+      if (result.exitCode == 0) {
+        showSnackBar(
+          "已复制文件（可粘贴）：${file.path.split(Platform.pathSeparator).last}",
+        );
+      } else {
+        showSnackBar("复制失败：${result.stderr}", isError: true);
+      }
+    } catch (e) {
+      showSnackBar("执行异常：$e", isError: true);
+    }
   }
 
   // 3. 修改功能：弹出输入框修改appName
@@ -191,7 +236,28 @@ class _MyHomePageState extends State<MyHomePage> {
     }
   }
 
-  Future<void> buildApk() async {}
+  Future<void> buildApk() async {
+    if (waitDecode) {
+      showSnackBar("还在解包，请稍等");
+      return;
+    }
+
+    //   检测是否有apk签名文件
+    if (keyFilePath.isNotEmpty) {
+      if (keyAlias.isEmpty || keyPassword.isEmpty) {
+        showSnackBar("已配置签名，请完事签名信息");
+        return;
+      }
+      final File keyFile = File(keyFilePath);
+      File decodePasswordInitFile = File(
+        path.join(mApkDecodePath, "password.ini"),
+      );
+      String decodeKeyPath = path.join(mApkDecodePath, "key.keystore");
+      String passwordStr = "$keyAlias:$keyPassword";
+      decodePasswordInitFile.writeAsString(passwordStr);
+      await keyFile.copy(decodeKeyPath);
+    }
+  }
 
   Future<void> apkFilePicker() async {
     if (waitDecode) {
@@ -427,7 +493,7 @@ class _MyHomePageState extends State<MyHomePage> {
             margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
             child: Column(
               children: [
-                Text("签名配置（不配则使用默认签名）"),
+                Text("签名配置（不配则使用随机签名）"),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -487,7 +553,10 @@ class _MyHomePageState extends State<MyHomePage> {
               child: Text("解包目录"),
             ),
             ElevatedButton(onPressed: buildApk, child: Text("构建apk")),
-            ElevatedButton(onPressed: buildApk, child: Text("复制Apk")),
+            ElevatedButton(
+              onPressed: () => copyFileToClipboard(mApkOutPath),
+              child: Text("复制Apk"),
+            ),
           ],
         ),
       ),
