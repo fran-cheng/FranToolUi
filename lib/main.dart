@@ -49,6 +49,7 @@ class _MyHomePageState extends State<MyHomePage> {
   int targetSdkVersion = 0;
   bool isForce = false; // 开关状
   bool waitDecode = false;
+  bool waitRecode = false;
   String keyFilePath = "";
   String keyAlias = "";
   String keyPassword = "";
@@ -236,26 +237,62 @@ Add-Type -AssemblyName System.Drawing
     }
   }
 
-  Future<void> buildApk() async {
+  Future<void> buildApk(String decodePath) async {
+    if (!Directory(decodePath).existsSync()) {
+      showSnackBar("还未解压apk", isError: true);
+      return;
+    }
     if (waitDecode) {
       showSnackBar("还在解包，请稍等");
       return;
     }
-
+    if (waitRecode) {
+      showSnackBar("还在解包，请稍等");
+      return;
+    }
+    waitRecode = true;
     //   检测是否有apk签名文件
     if (keyFilePath.isNotEmpty) {
       if (keyAlias.isEmpty || keyPassword.isEmpty) {
-        showSnackBar("已配置签名，请完事签名信息");
+        showSnackBar("已配置签名，请完善签名信息");
         return;
       }
       final File keyFile = File(keyFilePath);
-      File decodePasswordInitFile = File(
-        path.join(mApkDecodePath, "password.ini"),
-      );
-      String decodeKeyPath = path.join(mApkDecodePath, "key.keystore");
+      File decodePasswordInitFile = File(path.join(decodePath, "password.ini"));
+      String decodeKeyPath = path.join(decodePath, "key.keystore");
       String passwordStr = "$keyAlias:$keyPassword";
       decodePasswordInitFile.writeAsString(passwordStr);
       await keyFile.copy(decodeKeyPath);
+    }
+
+    deleteBuildAndDistDir(decodePath);
+
+    String outApk = path.join(decodePath, appName + "_sign.apk");
+    ApkParser apkParser = new ApkParser();
+    await apkParser.apktoolBuild(context, decodePath, outApk);
+
+    waitRecode = false;
+  }
+
+  /// 安全删除指定目录下的 build 和 dist 目录
+  Future<void> deleteBuildAndDistDir(String decodePath) async {
+    // 1. 构造目录路径
+    Directory buildDir = Directory(path.join(decodePath, "build"));
+    Directory distDir = Directory(path.join(decodePath, "dist"));
+
+    try {
+      // 2. 先检查目录是否存在，再递归删除（包含所有子文件/子目录）
+      if (await buildDir.exists()) {
+        await buildDir.delete(recursive: true); // recursive: true 递归删除所有内容
+      } else {}
+
+      if (await distDir.exists()) {
+        await distDir.delete(recursive: true);
+      } else {}
+    } on FileSystemException catch (e) {
+      // 捕获文件系统异常（权限不足、文件被占用、路径非法等）
+    } catch (e) {
+      // 捕获其他未知异常
     }
   }
 
@@ -552,7 +589,10 @@ Add-Type -AssemblyName System.Drawing
               onPressed: () => openDir(mApkDecodePath),
               child: Text("解包目录"),
             ),
-            ElevatedButton(onPressed: buildApk, child: Text("构建apk")),
+            ElevatedButton(
+              onPressed: () => buildApk(mApkDecodePath),
+              child: Text("构建apk"),
+            ),
             ElevatedButton(
               onPressed: () => copyFileToClipboard(mApkOutPath),
               child: Text("复制Apk"),

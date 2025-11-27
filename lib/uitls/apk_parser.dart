@@ -41,6 +41,7 @@ class ApkParser {
           "-jar",
           jarPath,
           "d",
+          "--only-main-classes",
           "-f",
           "--only-main-classes",
           apkPath,
@@ -131,6 +132,85 @@ class ApkParser {
         ),
       );
       return outputPath;
+    }
+  }
+
+  Future<void> apktoolBuild(
+    BuildContext context,
+    String decodePath,
+    String outApkPath,
+  ) async {
+    try {
+      final snackBar = SnackBar(
+        backgroundColor: Colors.grey[800],
+        content: Column(
+          mainAxisSize: MainAxisSize.min, // 自适应高度
+          children: [
+            const Text("正在回编APK，请稍候...", style: TextStyle(color: Colors.white)),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              // 底部线性进度条
+              backgroundColor: Colors.grey[600],
+              valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
+            ),
+          ],
+        ),
+        duration: const Duration(days: 1), // 手动控制关闭，避免自动消失
+        behavior: SnackBarBehavior.fixed, // 固定在底部（Windows/桌面端必加）
+      );
+      ScaffoldMessenger.of(context).showSnackBar(snackBar);
+      String apktoolJar = getApktoolInJarPath();
+      String javaPath = getJavaPath();
+      Process process = await Process.start(
+        javaPath,
+        ['-jar', apktoolJar, 'b', decodePath],
+        runInShell: true,
+        // workingDirectory: path.dirname(jarPath), // JRE所在目录
+      );
+      process.stdout
+          .transform(SystemEncoding().decoder)
+          .listen(
+            (String chunk) {
+              if (chunk.trim().isNotEmpty) {
+                print(chunk);
+              }
+            },
+            onDone: () => print("onDone"), // 流结束时触发
+            onError: (e) => print("onError： $e"),
+          );
+
+      // 3. 实时监听stderr（标准错误输出）
+      process.stderr.transform(SystemEncoding().decoder).listen((String chunk) {
+        // 实时处理每一块错误输出（过滤_JAVA_OPTIONS提示）
+        if (chunk.trim().isNotEmpty) {
+          print(chunk);
+        }
+      }, onError: (e) => print("onError： $e"));
+
+      // 4. 等待进程退出，获取退出码
+      int exitCode = await process.exitCode;
+      if (exitCode != 0) {
+        throw Exception("JAR执行错误：未知错误");
+      }
+
+      ScaffoldMessenger.of(context).hideCurrentSnackBar(); // 关闭进度条
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("APK 构建成功！"),
+          backgroundColor: Colors.green,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      print("调用内置JAR失败：$e");
+      ScaffoldMessenger.of(context).hideCurrentSnackBar(); // 关闭进度条
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("回编失败：$e"),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 3),
+        ),
+      );
     }
   }
 
