@@ -139,6 +139,8 @@ class ApkParser {
     BuildContext context,
     String decodePath,
     String outApkPath,
+    String keyStore,
+    String keyPassword,
   ) async {
     try {
       final snackBar = SnackBar(
@@ -161,13 +163,13 @@ class ApkParser {
       ScaffoldMessenger.of(context).showSnackBar(snackBar);
       String apktoolJar = getApktoolInJarPath();
       String javaPath = getJavaPath();
-      Process process = await Process.start(
+      Process processBuild = await Process.start(
         javaPath,
         ['-jar', apktoolJar, 'b', decodePath],
         runInShell: true,
         // workingDirectory: path.dirname(jarPath), // JRE所在目录
       );
-      process.stdout
+      processBuild.stdout
           .transform(SystemEncoding().decoder)
           .listen(
             (String chunk) {
@@ -180,7 +182,9 @@ class ApkParser {
           );
 
       // 3. 实时监听stderr（标准错误输出）
-      process.stderr.transform(SystemEncoding().decoder).listen((String chunk) {
+      processBuild.stderr.transform(SystemEncoding().decoder).listen((
+        String chunk,
+      ) {
         // 实时处理每一块错误输出（过滤_JAVA_OPTIONS提示）
         if (chunk.trim().isNotEmpty) {
           print(chunk);
@@ -188,11 +192,51 @@ class ApkParser {
       }, onError: (e) => print("onError： $e"));
 
       // 4. 等待进程退出，获取退出码
-      int exitCode = await process.exitCode;
+      int exitCode = await processBuild.exitCode;
       if (exitCode != 0) {
-        throw Exception("JAR执行错误：未知错误");
+        throw Exception("回编失败");
       }
 
+      Directory distDir = Directory(path.join(decodePath, "dist"));
+      String zipTempFile = path.join(decodePath, "zipTemp.apk");
+      await for (FileSystemEntity entity in distDir.list()) {
+        if (entity is File) {
+          final String dirName = path.extension(entity.path);
+          if (dirName == ".apk") {
+            //   对齐
+            Process processZip = await Process.start(getZipAlignPath(), [
+              '-f',
+              '4',
+              entity.path,
+              zipTempFile,
+            ], runInShell: true);
+
+            int exitCode = await processZip.exitCode;
+            if (exitCode != 0) {
+              throw Exception("对齐失败");
+            }
+          }
+        }
+      }
+
+      // 签名
+      Process processSign = await Process.start(javaPath, [
+        '-jar',
+        getSignJarPath(),
+        'sign',
+        '--ks',
+        keyStore,
+        '--ks-pass',
+        'pass:$keyPassword',
+        '--in',
+        zipTempFile,
+        '--out',
+        outApkPath,
+      ], runInShell: true);
+      if (await processSign.exitCode != 0) {
+        throw Exception("签名失败:");
+      }
+      File(zipTempFile).delete();
       ScaffoldMessenger.of(context).hideCurrentSnackBar(); // 关闭进度条
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -202,7 +246,7 @@ class ApkParser {
         ),
       );
     } catch (e) {
-      print("调用内置JAR失败：$e");
+      print("回编失败：$e");
       ScaffoldMessenger.of(context).hideCurrentSnackBar(); // 关闭进度条
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -490,6 +534,71 @@ class ApkParser {
       );
     } else {
       jarPath = path.join(Directory.current.path, "assets", "apktool.jar");
+    }
+    return jarPath;
+  }
+
+  String getZipAlignPath() {
+    // Directory.current = exe所在目录（如：build/windows/x64/Release/runner/）
+    String jarPath;
+    if (isDebugMode) {
+      jarPath = path.join(
+        Directory.current.path,
+        "windows",
+        "runner",
+        "assets",
+        "zipalign.exe",
+      );
+    } else {
+      jarPath = path.join(Directory.current.path, "assets", "zipalign.exe");
+    }
+    return jarPath;
+  }
+
+  String getSignJarPath() {
+    String jarPath;
+    if (isDebugMode) {
+      jarPath = path.join(
+        Directory.current.path,
+        "windows",
+        "runner",
+        "assets",
+        "apksigner.jar",
+      );
+    } else {
+      jarPath = path.join(Directory.current.path, "assets", "apksigner.jar");
+    }
+    return jarPath;
+  }
+
+  String getPasswordInfoPath() {
+    String jarPath;
+    if (isDebugMode) {
+      jarPath = path.join(
+        Directory.current.path,
+        "windows",
+        "runner",
+        "assets",
+        "password.ini",
+      );
+    } else {
+      jarPath = path.join(Directory.current.path, "assets", "password.ini");
+    }
+    return jarPath;
+  }
+
+  String getKeystorePath() {
+    String jarPath;
+    if (isDebugMode) {
+      jarPath = path.join(
+        Directory.current.path,
+        "windows",
+        "runner",
+        "assets",
+        "key.keystore",
+      );
+    } else {
+      jarPath = path.join(Directory.current.path, "assets", "key.keystore");
     }
     return jarPath;
   }

@@ -251,25 +251,30 @@ Add-Type -AssemblyName System.Drawing
       return;
     }
     waitRecode = true;
+    String tempKeyPath = keyFilePath;
+    String tempKeyAlias = keyAlias;
+    String tempKeyPassword = keyPassword;
     //   检测是否有apk签名文件
     if (keyFilePath.isNotEmpty) {
       if (keyAlias.isEmpty || keyPassword.isEmpty) {
         showSnackBar("已配置签名，请完善签名信息");
         return;
       }
-      final File keyFile = File(keyFilePath);
-      File decodePasswordInitFile = File(path.join(decodePath, "password.ini"));
-      String decodeKeyPath = path.join(decodePath, "key.keystore");
-      String passwordStr = "$keyAlias:$keyPassword";
-      decodePasswordInitFile.writeAsString(passwordStr);
-      await keyFile.copy(decodeKeyPath);
+      tempKeyPath = keyFilePath;
+      tempKeyAlias = keyAlias;
+      tempKeyPassword = keyPassword;
     }
-
     deleteBuildAndDistDir(decodePath);
 
     String outApk = path.join(decodePath, appName + "_sign.apk");
     ApkParser apkParser = new ApkParser();
-    await apkParser.apktoolBuild(context, decodePath, outApk);
+    await apkParser.apktoolBuild(
+      context,
+      decodePath,
+      outApk,
+      tempKeyPath,
+      tempKeyPassword,
+    );
 
     waitRecode = false;
   }
