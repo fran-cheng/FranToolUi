@@ -598,10 +598,10 @@ Add-Type -AssemblyName System.Drawing
               onPressed: () => buildApk(mApkDecodePath),
               child: Text("构建apk"),
             ),
-            ElevatedButton(
-              onPressed: () => copyFileToClipboard(mApkOutPath),
-              child: Text("复制Apk"),
-            ),
+            // ElevatedButton(
+            //   onPressed: () => copyFileToClipboard(mApkOutPath),
+            //   child: Text("复制Apk"),
+            // ),
           ],
         ),
       ),
